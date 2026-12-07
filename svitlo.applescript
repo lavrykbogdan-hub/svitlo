@@ -120,7 +120,7 @@ on logOnce(txt)
 end logOnce
 
 -- Фонове завантаження: стиснення, унікальні тимчасові файли.
--- ЛОЕ: лише пункти «Today» і «Tomorrow» (~0,6 КБ, CDN їх не кешує, тож дані завжди свіжі). Якщо пункт зник або віддав не JSON —
+-- ЛОЕ: лише пункти «Today» і «Tomorrow» одним з'єднанням (~0,6 КБ, CDN їх не кешує, тож дані завжди свіжі). Якщо пункт зник або віддав не JSON —
 -- повне меню (~2,3 МБ, з обходом кешу CDN), з якого importLOE запам'ятає нові номери пунктів.
 -- Резерв: не частіше ніж раз на 5 хв, з ETag (304 лише оновлює час перевірки).
 on fetch()
@@ -131,7 +131,7 @@ on fetch()
 	if idT is missing value then set idT to "238"
 	set idM to my pref("loeTomorrow")
 	if idM is missing value then set idM to "256"
-	do shell script "( f=" & quoted form of (cacheDir & "loe.json") & "; t=$(/usr/bin/mktemp -d \"$f.XXXXXX\") || exit 0; g() { /usr/bin/curl -fsSL --compressed --max-time 20 -A 'Svitlo-mac/1.3' -o \"$1\" \"$2\" && /usr/bin/grep -q '\"@type\":\"MenuItems\"' \"$1\"; }; if g \"$t/a\" " & quoted form of (loeItemURL & idT) & " && g \"$t/b\" " & quoted form of (loeItemURL & idM) & "; then { printf '{\"hydra:member\":[{\"menuItems\":['; cat \"$t/a\"; printf ','; cat \"$t/b\"; printf ']}]}'; } > \"$t/n\"; else /usr/bin/curl -fsSL --compressed --max-time 25 -A 'Svitlo-mac/1.3' -o \"$t/n\" " & quoted form of menuURL & "; fi && [ -s \"$t/n\" ] && mv -f \"$t/n\" \"$f.new\"; rm -rf \"$t\" ) > /dev/null 2>&1 &"
+	do shell script "( f=" & quoted form of (cacheDir & "loe.json") & "; t=$(/usr/bin/mktemp -d \"$f.XXXXXX\") || exit 0; if /usr/bin/curl -fsSL --fail-early --compressed --max-time 20 -A 'Svitlo-mac/1.3' -o \"$t/a\" " & quoted form of (loeItemURL & idT) & " -o \"$t/b\" " & quoted form of (loeItemURL & idM) & " && /usr/bin/grep -q '\"@type\":\"MenuItems\"' \"$t/a\" && /usr/bin/grep -q '\"@type\":\"MenuItems\"' \"$t/b\"; then { printf '{\"hydra:member\":[{\"menuItems\":['; cat \"$t/a\"; printf ','; cat \"$t/b\"; printf ']}]}'; } > \"$t/n\"; else /usr/bin/curl -fsSL --compressed --max-time 25 -A 'Svitlo-mac/1.3' -o \"$t/n\" " & quoted form of menuURL & "; fi && [ -s \"$t/n\" ] && mv -f \"$t/n\" \"$f.new\"; rm -rf \"$t\" ) > /dev/null 2>&1 &"
 	if my ageMinutes(cacheDir & "agg.json") < 4.5 then return
 	set u to my pref("url")
 	if u is missing value then set u to aggURL
