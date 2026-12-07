@@ -11,7 +11,7 @@
 # Пароль адміністратора не потрібен, системні папки не змінюються.
 # Видалити: меню ⚡ → «Видалити «Світло»…» або uninstall.sh.
 
-VERSION=1.2
+VERSION=1.3
 REPO=https://raw.githubusercontent.com/lavrykbogdan-hub/svitlo/main
 APP="$HOME/Applications/Світло.app"
 OLD_APP="$HOME/Applications/Svitlo.app"

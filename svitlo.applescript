@@ -10,6 +10,7 @@ use scripting additions
 
 global theItem, theMenu, cacheDir, supportDir, lastHeadline, lastNote, lastTry, activityToken
 property loeURL : "https://api.loe.lviv.ua/api/menus?page=1&type=photo-grafic"
+property loeItemURL : "https://api.loe.lviv.ua/api/menu_items/"
 property aggURL : "https://raw.githubusercontent.com/chaichuk/UA-power-outages-monitor/main/artifacts/last-message.json"
 property groupList : {"1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2"}
 property jobLabel : "ua.family.svitlo"
@@ -42,7 +43,7 @@ on run
 	on error errMsg
 		my logOnce("помилка розбору кешу: " & errMsg)
 	end try
-	if my ageMinutes(cacheDir & "loe.json") ≥ 5 then my fetch()
+	if my ageMinutes(cacheDir & "loe.json") ≥ 1.5 then my fetch()
 	my performSelector:"tick:" withObject:(missing value) afterDelay:2
 	my performSelector:"tick:" withObject:(missing value) afterDelay:15
 	my performSelector:"tick:" withObject:(missing value) afterDelay:40
@@ -118,16 +119,24 @@ on logOnce(txt)
 	end if
 end logOnce
 
--- Фонове завантаження: стиснення, ETag (304 лише оновлює час перевірки), обхід кешу CDN для ЛОЕ, унікальний тимчасовий файл
+-- Фонове завантаження: стиснення, унікальні тимчасові файли.
+-- ЛОЕ: лише пункти «Today» і «Tomorrow» (~0,6 КБ, CDN їх не кешує, тож дані завжди свіжі). Якщо пункт зник або віддав не JSON —
+-- повне меню (~2,3 МБ, з обходом кешу CDN), з якого importLOE запам'ятає нові номери пунктів.
+-- Резерв: не частіше ніж раз на 5 хв, з ETag (304 лише оновлює час перевірки).
 on fetch()
 	set lastTry to current application's NSDate's |date|()
-	set bucket to (do shell script "echo $(( $(date +%s) / 300 ))")
-	repeat with tri in {{"loe", "loeURL", loeURL & "&_=" & bucket}, {"agg", "url", aggURL}}
-		set u to my pref(item 2 of tri)
-		if u is missing value then set u to item 3 of tri
-		set f to quoted form of (cacheDir & (item 1 of tri) & ".json")
-		do shell script "( f=" & f & "; p=$(/usr/bin/mktemp \"$f.XXXXXX\") || exit 0; c=$(/usr/bin/curl -fsSL --compressed --max-time 25 -A 'Svitlo-mac/1.2' --etag-compare \"$f.etag\" --etag-save \"$p.etag\" -w '%{http_code}' -o \"$p\" " & quoted form of u & "); rc=$?; if [ $rc -eq 0 ] && [ \"$c\" = 304 ]; then touch \"$f\"; rm -f \"$p\" \"$p.etag\"; elif [ $rc -eq 0 ] && [ -s \"$p\" ]; then mv -f \"$p\" \"$f.new\"; [ -s \"$p.etag\" ] && mv -f \"$p.etag\" \"$f.etag\"; rm -f \"$p.etag\"; else rm -f \"$p\" \"$p.etag\"; fi ) > /dev/null 2>&1 &"
-	end repeat
+	set menuURL to my pref("loeURL")
+	if menuURL is missing value then set menuURL to loeURL & "&_=" & (do shell script "echo $(( $(date +%s) / 300 ))")
+	set idT to my pref("loeToday")
+	if idT is missing value then set idT to "238"
+	set idM to my pref("loeTomorrow")
+	if idM is missing value then set idM to "256"
+	do shell script "( f=" & quoted form of (cacheDir & "loe.json") & "; t=$(/usr/bin/mktemp -d \"$f.XXXXXX\") || exit 0; g() { /usr/bin/curl -fsSL --compressed --max-time 20 -A 'Svitlo-mac/1.3' -o \"$1\" \"$2\" && /usr/bin/grep -q '\"@type\":\"MenuItems\"' \"$1\"; }; if g \"$t/a\" " & quoted form of (loeItemURL & idT) & " && g \"$t/b\" " & quoted form of (loeItemURL & idM) & "; then { printf '{\"hydra:member\":[{\"menuItems\":['; cat \"$t/a\"; printf ','; cat \"$t/b\"; printf ']}]}'; } > \"$t/n\"; else /usr/bin/curl -fsSL --compressed --max-time 25 -A 'Svitlo-mac/1.3' -o \"$t/n\" " & quoted form of menuURL & "; fi && [ -s \"$t/n\" ] && mv -f \"$t/n\" \"$f.new\"; rm -rf \"$t\" ) > /dev/null 2>&1 &"
+	if my ageMinutes(cacheDir & "agg.json") < 4.5 then return
+	set u to my pref("url")
+	if u is missing value then set u to aggURL
+	-- ETag кладеться поруч із .new; у кеш він потрапить лише разом із прийнятою відповіддю (promote)
+	do shell script "( f=" & quoted form of (cacheDir & "agg.json") & "; p=$(/usr/bin/mktemp \"$f.XXXXXX\") || exit 0; c=$(/usr/bin/curl -fsSL --compressed --max-time 25 -A 'Svitlo-mac/1.3' --etag-compare \"$f.etag\" --etag-save \"$p.etag\" -w '%{http_code}' -o \"$p\" " & quoted form of u & "); rc=$?; if [ $rc -eq 0 ] && [ \"$c\" = 304 ]; then touch \"$f\"; rm -f \"$p\" \"$p.etag\"; elif [ $rc -eq 0 ] && [ -s \"$p\" ]; then rm -f \"$f.new.etag\"; [ -s \"$p.etag\" ] && mv -f \"$p.etag\" \"$f.new.etag\"; mv -f \"$p\" \"$f.new\"; rm -f \"$p.etag\"; else rm -f \"$p\" \"$p.etag\"; fi ) > /dev/null 2>&1 &"
 end fetch
 
 on secondsSinceTry()
@@ -168,17 +177,23 @@ on promote(nm, keyName)
 			if (arr's isKindOfClass:(current application's NSArray)) as boolean then set good to true
 		end if
 	end if
+	set ep to np & ".etag"
 	if good then
 		fm's removeItemAtPath:p |error|:(missing value)
 		fm's moveItemAtPath:np toPath:p |error|:(missing value)
+		-- ETag лише від прийнятої відповіді: ETag відкинутої дав би 304, і старий графік вдавав би щойно перевірений
+		fm's removeItemAtPath:(p & ".etag") |error|:(missing value)
+		fm's moveItemAtPath:ep toPath:(p & ".etag") |error|:(missing value)
 		if nm is "loe" then
 			my importLOE(root)
 		else
 			my importAgg(root)
 		end if
 	else
-		fm's removeItemAtPath:np |error|:(missing value)
-		my logOnce("відкинуто пошкоджені дані (" & nm & "), лишається попередній графік")
+		fm's removeItemAtPath:ep |error|:(missing value)
+		fm's removeItemAtPath:(p & ".bad") |error|:(missing value)
+		fm's moveItemAtPath:np toPath:(p & ".bad") |error|:(missing value)
+		my logOnce("відкинуто пошкоджені дані (" & nm & "), лишається попередній графік; відповідь — у " & nm & ".json.bad")
 	end if
 end promote
 
@@ -250,6 +265,11 @@ on importLOE(root)
 				set mi to (mItems's objectAtIndex:k)
 				set nm to (mi's objectForKey:"name") as text
 				set raw to (mi's objectForKey:"rawHtml")
+				-- номер пункту для легкого запиту в fetch(): так застосунок сам підхопить нові номери, якщо ЛОЕ перебудує меню
+				if nm is "Today" or nm is "Tomorrow" then
+					set iid to (mi's objectForKey:"id")
+					if iid is not missing value then (current application's NSUserDefaults's standardUserDefaults()'s setObject:((iid as integer) as text) forKey:("loe" & nm))
+				end if
 				if raw is not missing value and (nm is "Today" or nm is "Tomorrow") then
 					set txt to my plainText(raw as text)
 					set dt to my rxFirst(txt, "Графік погодинних відключень на (\\d{2})\\.(\\d{2})\\.(\\d{4})")
@@ -343,7 +363,8 @@ on tick:t
 	on error errMsg
 		my logOnce("помилка розбору резерву: " & errMsg)
 	end try
-	if my ageMinutes(cacheDir & "loe.json") ≥ 5 and my secondsSinceTry() ≥ 60 then my fetch()
+	-- кожні 2 хв: таймер щохвилинний, а файл з'являється на секунду-дві пізніше за запит, тому поріг 1,5
+	if my ageMinutes(cacheDir & "loe.json") ≥ 1.5 and my secondsSinceTry() ≥ 60 then my fetch()
 	set s to my calcState()
 	my setIcon(iconName of s, iconColor of s)
 	theItem's button()'s setToolTip:("Світло · група " & my groupName() & return & (headline of s))
