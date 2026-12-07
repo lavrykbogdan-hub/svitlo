@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Повністю видаляє «Світло»: програму, автозапуск, кеш, налаштування й журнали.
 #
-#   zsh -c "$(curl -fsSL https://raw.githubusercontent.com/lavrykbogdan-hub/svitlo/main/uninstall.sh)"
+#   curl -fsSL https://raw.githubusercontent.com/lavrykbogdan-hub/svitlo/main/uninstall.sh | zsh
 #
 # Те саме робить пункт меню ⚡ → «Видалити «Світло»…».
 

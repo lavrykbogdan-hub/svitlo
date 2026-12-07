@@ -16,7 +16,7 @@
 Відкрийте **Термінал** (Cmd + Пробіл → «Термінал»), вставте рядок і натисніть Enter:
 
 ```sh
-zsh -c "$(curl -fsSL https://raw.githubusercontent.com/lavrykbogdan-hub/svitlo/main/install.sh)"
+curl -fsSL https://raw.githubusercontent.com/lavrykbogdan-hub/svitlo/main/install.sh | zsh
 ```
 
 За 15 секунд з'явиться «✅ Готово!», а вгорі праворуч — ⚡.
@@ -50,7 +50,7 @@ zsh -c "$(curl -fsSL https://raw.githubusercontent.com/lavrykbogdan-hub/svitlo/m
 Через меню ⚡ → «Видалити «Світло»…», або в Терміналі:
 
 ```sh
-zsh -c "$(curl -fsSL https://raw.githubusercontent.com/lavrykbogdan-hub/svitlo/main/uninstall.sh)"
+curl -fsSL https://raw.githubusercontent.com/lavrykbogdan-hub/svitlo/main/uninstall.sh | zsh
 ```
 
 ## Вимоги
